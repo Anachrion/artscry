@@ -45,7 +45,7 @@ function boot() {
     main: $('main'), single: $('single'), art: $('art'), hitPrev: $('hitPrev'), hitNext: $('hitNext'),
     grid: $('grid'), message: $('message'), loader: $('loader'),
     name: $('name'), meta: $('meta'), actions: $('actions'), rateOne: $('rateOne'),
-    lnkScry: $('lnkScry'), lnkArt: $('lnkArt'), count: $('count'),
+    favExit: $('favExit'), lnkScry: $('lnkScry'), lnkArt: $('lnkArt'), count: $('count'),
     favPanel: $('favPanel'), favGrid: $('favGrid'), favEmpty: $('favEmpty'), favTabs: $('favTabs'),
     favCopy: $('favCopy'), favClose: $('favClose'), toast: $('toast'),
     accBtn: $('accBtn'), seenCount: $('seenCount'), accPanel: $('accPanel'), accClose: $('accClose'),
@@ -63,7 +63,7 @@ function boot() {
     q: '', gen: 0, renderId: 0,
     total: 0, nPages: 0, pages: [], pool: [], seen: new Set(), inflight: new Set(), recent: [],
     take: PER_PAGE, cycleAdded: 0, recycles: 0,
-    history: [], pos: 0, mode: 'one', fmt: 'art', gridN: 24, extras: false, noUB: true, hideSeen: true,
+    history: [], pos: 0, favView: null, mode: 'one', fmt: 'art', gridN: 24, extras: false, noUB: true, hideSeen: true,
     favLevel: 0,
     set: null, // selected set: { code, name, icon } or null
   };
@@ -399,6 +399,50 @@ function boot() {
     syncRateOne();
   }
 
+  function showArt(c) {
+    const url = srcOf(c, 'one');
+    if (el.art.dataset.url !== url) {
+      el.art.dataset.url = url;
+      loading(!isReady(url));
+      el.art.src = url;
+    } else {
+      loading(false);
+    }
+    el.art.alt = `${c.name}, illustrated by ${c.artist}`;
+    showInfo(c);
+  }
+
+  // The card under the single view: a favorite being browsed, or the current draw.
+  function currentCard() {
+    if (S.favView) return S.favView.list[S.favView.i];
+    return S.mode === 'one' ? S.history[S.pos] : null;
+  }
+
+  /* ---------- Browsing favorites ----------
+     Opening a favorite switches the single view to that favorites list:
+     arrows move through it (wrapping around) until Escape or "Back to drawing". */
+  function renderFavView() {
+    const { list, i } = S.favView;
+    S.renderId++;
+    el.message.hidden = true;
+    el.grid.hidden = true;
+    el.single.hidden = false;
+    el.favExit.hidden = false;
+    showArt(list[i]);
+    const lv = S.favView.level;
+    el.count.textContent = `Favorite ${fmtNum(i + 1)} of ${fmtNum(list.length)}${lv ? ' · ' + hearts(lv) : ''} · Esc: back to drawing`;
+    for (const d of [1, -1]) preload(srcOf(list[(i + d + list.length) % list.length], 'one'));
+  }
+
+  function exitFavView() {
+    if (!S.favView) return;
+    S.favView = null;
+    el.favExit.hidden = true;
+    el.art.dataset.url = '';
+    if (S.nPages && el.message.hidden) render();
+    else if (!S.nPages) { el.art.removeAttribute('src'); clearInfo(); }
+  }
+
   async function renderOne() {
     const r = ++S.renderId;
     const g = S.gen;
@@ -411,16 +455,7 @@ function boot() {
       if (r !== S.renderId) return;
     }
     const c = S.history[S.pos];
-    const url = srcOf(c, 'one');
-    if (el.art.dataset.url !== url) {
-      el.art.dataset.url = url;
-      loading(!isReady(url));
-      el.art.src = url;
-    } else {
-      loading(false);
-    }
-    el.art.alt = `${c.name}, illustrated by ${c.artist}`;
-    showInfo(c);
+    showArt(c);
     updateCount();
     markSeen([c]);
     ensure(S.pos + AHEAD + 1, { partial: true }).then(() => {
@@ -504,9 +539,15 @@ function boot() {
     }).catch(() => {});
   }
 
-  function render() { if (S.mode === 'grid') renderGrid(); else renderOne(); }
+  function render() { if (S.favView) renderFavView(); else if (S.mode === 'grid') renderGrid(); else renderOne(); }
 
   function step(d) {
+    if (S.favView) {
+      const n = S.favView.list.length;
+      S.favView.i = (S.favView.i + d + n) % n;
+      renderFavView();
+      return;
+    }
     if (!S.nPages || !el.message.hidden) return;
     if (S.mode === 'one') {
       const t = Math.max(0, S.pos + d);
@@ -525,6 +566,8 @@ function boot() {
   async function start(raw) {
     const q = (raw || '').trim();
     const g = ++S.gen;
+    S.favView = null;
+    el.favExit.hidden = true;
     S.renderId++;
     Object.assign(S, { q, total: 0, nPages: 0, pages: [], pool: [], seen: new Set(), inflight: new Set(), recent: [], recycles: 0, history: [], pos: 0, take: PER_PAGE, cycleAdded: 0 });
     el.q.value = q;
@@ -598,6 +641,7 @@ function boot() {
   function setNoUb(on) { S.noUB = on; applyFilterUI(); start(S.q); }
   function setHideSeen(on) { S.hideSeen = on; applyFilterUI(); start(S.q); }
   function setMode(m) {
+    if (S.favView) { S.favView = null; el.favExit.hidden = true; el.art.dataset.url = ''; }
     S.mode = m;
     applyModeUI();
     savePrefs();
@@ -608,7 +652,8 @@ function boot() {
     applyFmtUI();
     savePrefs();
     el.art.dataset.url = '';
-    if (S.nPages && el.message.hidden) render();
+    if (S.favView) renderFavView();
+    else if (S.nPages && el.message.hidden) render();
   }
 
   function buildPresets() {
@@ -647,8 +692,7 @@ function boot() {
   }
 
   function syncRateOne() {
-    const c = S.mode === 'one' ? S.history[S.pos] : null;
-    paintRate(el.rateOne, levelOf(c));
+    paintRate(el.rateOne, levelOf(currentCard()));
   }
 
   // Distinct paper illustrations in the catalog, sent by /api/state.
@@ -716,11 +760,11 @@ function boot() {
   }
 
   function openFav(c) {
+    const list = favList();
     closePanels();
-    if (S.mode === 'one' && S.history.length) { S.history.splice(S.pos + 1, 0, c); S.pos++; }
-    else { S.history.splice(S.pos, 0, c); }
-    if (!S.nPages) return;
-    setMode('one');
+    if (S.mode !== 'one') { S.mode = 'one'; applyModeUI(); savePrefs(); }
+    S.favView = { list, i: Math.max(0, list.indexOf(c)), level: S.favLevel };
+    renderFavView();
   }
 
   function openFavPanel() { renderFavPanel(); el.favPanel.hidden = false; el.favClose.focus(); }
@@ -926,7 +970,8 @@ function boot() {
   el.hideSeen.addEventListener('click', () => setHideSeen(!S.hideSeen));
   el.hitPrev.addEventListener('click', () => step(-1));
   el.hitNext.addEventListener('click', () => step(1));
-  buildRate(el.rateOne, () => (S.mode === 'one' ? S.history[S.pos] : null));
+  buildRate(el.rateOne, currentCard);
+  el.favExit.addEventListener('click', exitFavView);
   el.favBtn.addEventListener('click', openFavPanel);
   el.accBtn.addEventListener('click', () => { closeMenus(); openAccPanel(); });
   el.favClose.addEventListener('click', closePanels);
@@ -991,6 +1036,7 @@ function boot() {
       if (menuOpen()) { closeMenus(); return; }
       if (panelOpen()) closePanels();
       else if (typing) e.target.blur();
+      else exitFavView();
       return;
     }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1008,11 +1054,11 @@ function boot() {
     } else if (k === 'c') {
       setFmt(S.fmt === 'art' ? 'card' : 'art');
     } else if (/^[0-3]$/.test(e.key) && S.mode === 'one') {
-      const c = S.history[S.pos];
+      const c = currentCard();
       const n = +e.key;
       if (c) setLevel(c, n && levelOf(c) === n ? 0 : n);
     } else if (k === 'o' && S.mode === 'one') {
-      const c = S.history[S.pos];
+      const c = currentCard();
       if (c) window.open(c.uri, '_blank', 'noopener');
     } else if (e.key === '/') {
       e.preventDefault();
