@@ -77,6 +77,9 @@
 
         <section class="opt-account">
           <div class="who"><%= Current.user.email_address %></div>
+          <button type="button" id="shareBtn" class="switch" aria-pressed="false">
+            <span><b>Share my favorites</b><small>Other users can browse them under your username</small></span><i></i>
+          </button>
           <div class="opt-line">
             <button type="button" id="accBtn" class="ghost">Seen <span id="seenCount" class="count-pill">0</span></button>
             <%= button_to "Sign out", session_path, method: :delete, class: "ghost", form: { class: "inline-form" } %>
@@ -111,7 +114,7 @@
   </div>
   <div class="status">
     <span id="count"></span>
-    <span class="keys k-one"><span><kbd>←</kbd><kbd>→</kbd>browse</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>hearts</span><span><kbd>0</kbd>remove</span><span><kbd>G</kbd>sheet</span><span><kbd>C</kbd>full card</span><span><kbd>/</kbd>filter</span></span>
+    <span class="keys k-one"><span><kbd>←</kbd><kbd>→</kbd>browse</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>hearts</span><span><kbd>0</kbd>remove</span><span><kbd>G</kbd>sheet</span><span><kbd>Esc</kbd>back to list</span><span><kbd>C</kbd>full card</span><span><kbd>/</kbd>filter</span></span>
     <span class="keys k-grid"><span><kbd>←</kbd><kbd>→</kbd>previous / next sheet</span><span><kbd>G</kbd>one by one</span><span>click: enlarge</span></span>
   </div>
 </footer>
@@ -121,6 +124,7 @@
     <div class="panel-head">
       <h2 id="favTitle">Favorites</h2>
       <div class="panel-actions">
+        <select id="favOwner" class="set-search owner-select" aria-label="Whose favorites" hidden></select>
         <button type="button" id="favCopy" class="ghost">Copy list</button>
         <button type="button" id="favClose" class="ghost">Close <kbd>Esc</kbd></button>
       </div>
@@ -163,6 +167,14 @@
       </dd>
       <dt>Favorites</dt><dd id="accFavs">0</dd>
     </dl>
+    <form id="userForm" class="user-form">
+      <label for="userName">Username</label>
+      <div class="row">
+        <input id="userName" class="set-search" maxlength="20" autocomplete="nickname" spellcheck="false" placeholder="3 to 20 letters, digits, - or _">
+        <button type="submit" class="ghost">Save</button>
+      </div>
+      <small id="userMsg" aria-live="polite">Shown to others only if you share your favorites (Options → Share my favorites).</small>
+    </form>
     <p>Every illustration shown to you (one by one or on a sheet) is remembered and will not be offered again while “Hide seen” is on. Your favorites are always kept.</p>
     <div class="row">
       <button type="button" id="seenReset" class="ghost">Clear seen history</button>

@@ -47,6 +47,7 @@ function boot() {
     name: $('name'), meta: $('meta'), actions: $('actions'), rateOne: $('rateOne'),
     favExit: $('favExit'), lnkScry: $('lnkScry'), lnkArt: $('lnkArt'), count: $('count'),
     favPanel: $('favPanel'), favGrid: $('favGrid'), favEmpty: $('favEmpty'), favTabs: $('favTabs'),
+    favOwner: $('favOwner'), shareBtn: $('shareBtn'), userForm: $('userForm'), userName: $('userName'), userMsg: $('userMsg'),
     favCopy: $('favCopy'), favClose: $('favClose'), toast: $('toast'),
     accBtn: $('accBtn'), seenCount: $('seenCount'), accPanel: $('accPanel'), accClose: $('accClose'),
     accSeen: $('accSeen'), accProgress: $('accProgress'), accBar: $('accBar'),
@@ -65,6 +66,9 @@ function boot() {
     take: PER_PAGE, cycleAdded: 0, recycles: 0,
     history: [], pos: 0, favView: null, mode: 'one', fmt: 'art', gridN: 24, extras: false, noUB: true, hideSeen: true,
     favLevel: 0,
+    fromSheet: null, // sheet position a card was enlarged from, so Escape can go back to it
+    favOwner: '', // '' for my favorites, otherwise another user's username
+    favOther: [], // that user's shared favorites
     set: null, // selected set: { code, name, icon } or null
   };
 
@@ -79,7 +83,12 @@ function boot() {
       keepalive: !!opts.keepalive,
     });
     if (res.status === 401) { location.href = '/session/new'; throw new Error('unauthorized'); }
-    if (!res.ok) throw new Error('Server error ' + res.status);
+    if (!res.ok) {
+      const err = new Error('Server error ' + res.status);
+      err.status = res.status;
+      err.message = (await res.json().catch(() => null))?.error || err.message;
+      throw err;
+    }
     return res.status === 204 ? null : res.json();
   }
 
@@ -430,8 +439,23 @@ function boot() {
     el.favExit.hidden = false;
     showArt(list[i]);
     const lv = S.favView.level;
-    el.count.textContent = `Favorite ${fmtNum(i + 1)} of ${fmtNum(list.length)}${lv ? ' · ' + hearts(lv) : ''} · Esc: back to drawing`;
+    const who = S.favView.owner ? `${S.favView.owner}’s favorite` : 'Favorite';
+    el.count.textContent = `${who} ${fmtNum(i + 1)} of ${fmtNum(list.length)}${lv ? ' · ' + hearts(lv) : ''} · Esc: back to favorites`;
     for (const d of [1, -1]) preload(srcOf(list[(i + d + list.length) % list.length], 'one'));
+  }
+
+  // Escape on an enlarged card goes back to the page of cards it was opened from.
+  function backToList() {
+    if (S.favView) {
+      const ill = currentCard()?.ill;
+      exitFavView();
+      openFavPanel();
+      const t = ill && [...el.favGrid.querySelectorAll('.tile')].find((x) => x.dataset.ill === ill);
+      if (t) { t.scrollIntoView({ block: 'center' }); t.querySelector('.open').focus(); }
+    } else if (S.mode === 'one' && S.fromSheet != null) {
+      S.pos = S.fromSheet;
+      setMode('grid');
+    }
   }
 
   function exitFavView() {
@@ -524,7 +548,12 @@ function boot() {
     const frag = document.createDocumentFragment();
     shown.forEach((c, i) => {
       const idx = S.pos + i;
-      frag.append(tile(c, () => { S.pos = idx; setMode('one'); }));
+      frag.append(tile(c, () => {
+        const sheetPos = S.pos;
+        S.pos = idx;
+        setMode('one');
+        S.fromSheet = sheetPos;
+      }));
     });
     el.grid.replaceChildren(frag);
     el.grid.scrollTop = 0;
@@ -567,6 +596,7 @@ function boot() {
     const q = (raw || '').trim();
     const g = ++S.gen;
     S.favView = null;
+    S.fromSheet = null;
     el.favExit.hidden = true;
     S.renderId++;
     Object.assign(S, { q, total: 0, nPages: 0, pages: [], pool: [], seen: new Set(), inflight: new Set(), recent: [], recycles: 0, history: [], pos: 0, take: PER_PAGE, cycleAdded: 0 });
@@ -641,6 +671,7 @@ function boot() {
   function setNoUb(on) { S.noUB = on; applyFilterUI(); start(S.q); }
   function setHideSeen(on) { S.hideSeen = on; applyFilterUI(); start(S.q); }
   function setMode(m) {
+    S.fromSheet = null;
     if (S.favView) { S.favView = null; el.favExit.hidden = true; el.art.dataset.url = ''; }
     S.mode = m;
     applyModeUI();
@@ -721,11 +752,14 @@ function boot() {
     if (!el.favPanel.hidden) renderFavPanel();
   }
 
-  const favList = () => [...ratings.values()].filter((c) => !S.favLevel || c.level === S.favLevel);
+  // Favorites shown in the panel: mine, or those another user shares (with their levels).
+  const favSource = () => (S.favOwner ? S.favOther : [...ratings.values()]);
+  const favList = () => favSource().filter((c) => !S.favLevel || c.level === S.favLevel);
 
   function renderFavTabs() {
-    const counts = [ratings.size, 0, 0, 0];
-    for (const c of ratings.values()) counts[c.level]++;
+    const src = favSource();
+    const counts = [src.length, 0, 0, 0];
+    for (const c of src) counts[c.level]++;
     el.favTabs.replaceChildren(...[0, 1, 2, 3].map((n) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -752,7 +786,9 @@ function boot() {
     renderFavTabs();
     const list = favList();
     el.favEmpty.hidden = list.length > 0;
-    el.favEmpty.textContent = ratings.size
+    el.favEmpty.textContent = S.favOwner
+      ? `${S.favOwner} has no ${S.favLevel ? hearts(S.favLevel) + ' ' : ''}favorites to show.`
+      : ratings.size
       ? `No ${hearts(S.favLevel)} illustrations yet.`
       : 'No favorites yet. While browsing, press 1, 2 or 3 (or click the hearts) to keep an illustration here.';
     el.favCopy.disabled = !list.length;
@@ -763,11 +799,55 @@ function boot() {
     const list = favList();
     closePanels();
     if (S.mode !== 'one') { S.mode = 'one'; applyModeUI(); savePrefs(); }
-    S.favView = { list, i: Math.max(0, list.indexOf(c)), level: S.favLevel };
+    S.favView = { list, i: Math.max(0, list.indexOf(c)), level: S.favLevel, owner: S.favOwner };
     renderFavView();
   }
 
-  function openFavPanel() { renderFavPanel(); el.favPanel.hidden = false; el.favClose.focus(); }
+  function openFavPanel() {
+    renderFavPanel();
+    el.favPanel.hidden = false;
+    el.favClose.focus();
+    loadCollections();
+  }
+
+  // Other users who share their favorites, listed in the panel's selector.
+  async function loadCollections() {
+    let list = [];
+    try { list = await server('GET', '/api/collections'); } catch (e) { return; }
+    const opts = [new Option('My favorites', '')];
+    for (const u of list) opts.push(new Option(`${u.username} (${fmtNum(u.count)})`, u.username));
+    if (S.favOwner && !list.some((u) => u.username === S.favOwner)) { S.favOwner = ''; S.favOther = []; renderFavPanel(); }
+    el.favOwner.replaceChildren(...opts);
+    el.favOwner.value = S.favOwner;
+    el.favOwner.hidden = list.length === 0;
+  }
+
+  async function chooseOwner(name) {
+    if (!name) { S.favOwner = ''; S.favOther = []; S.favLevel = 0; renderFavPanel(); return; }
+    try {
+      const cards = await server('GET', `/api/collections/${encodeURIComponent(name)}`);
+      S.favOwner = name;
+      S.favOther = cards;
+      S.favLevel = 0;
+      renderFavPanel();
+    } catch (e) {
+      toast(`Could not load ${name}’s favorites`);
+      el.favOwner.value = S.favOwner;
+    }
+  }
+
+  /* ---------- Profile: username and sharing ---------- */
+  const profile = { username: null, share: false };
+  function syncProfile() {
+    el.shareBtn.setAttribute('aria-pressed', String(profile.share));
+    if (document.activeElement !== el.userName) el.userName.value = profile.username || '';
+  }
+  async function saveProfile(changes) {
+    const p = await server('PATCH', '/api/profile', changes);
+    Object.assign(profile, p);
+    syncProfile();
+    return p;
+  }
   function openAccPanel() { syncCounts(); resetArm(); el.accPanel.hidden = false; el.accClose.focus(); }
   function closePanels() {
     const opener = !el.favPanel.hidden ? el.favBtn : !el.accPanel.hidden ? el.accBtn : !el.setPanel.hidden ? el.setBtn : null;
@@ -973,6 +1053,28 @@ function boot() {
   buildRate(el.rateOne, currentCard);
   el.favExit.addEventListener('click', exitFavView);
   el.favBtn.addEventListener('click', openFavPanel);
+  el.favOwner.addEventListener('change', () => chooseOwner(el.favOwner.value));
+  el.shareBtn.addEventListener('click', async () => {
+    const on = !profile.share;
+    if (on && !profile.username) {
+      closeMenus();
+      openAccPanel();
+      el.userName.focus();
+      el.userMsg.textContent = 'Choose a username first: it is what others will see.';
+      return;
+    }
+    try {
+      await saveProfile({ share: on });
+      toast(on ? 'Your favorites are now shared' : 'Your favorites are private');
+    } catch (e) { toast(e.message || 'Could not save'); }
+  });
+  el.userForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await saveProfile({ username: el.userName.value.trim() });
+      el.userMsg.textContent = 'Saved.';
+    } catch (err) { el.userMsg.textContent = err.message || 'Could not save'; }
+  });
   el.accBtn.addEventListener('click', () => { closeMenus(); openAccPanel(); });
   el.favClose.addEventListener('click', closePanels);
   el.accClose.addEventListener('click', closePanels);
@@ -1036,7 +1138,7 @@ function boot() {
       if (menuOpen()) { closeMenus(); return; }
       if (panelOpen()) closePanels();
       else if (typing) e.target.blur();
-      else exitFavView();
+      else backToList();
       return;
     }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1095,6 +1197,8 @@ function boot() {
       for (const i of st.seen) everSeen.add(i);
       catalogTotal = st.total || 0;
       for (const c of st.ratings) ratings.set(c.ill, c);
+      Object.assign(profile, st.profile || {});
+      syncProfile();
     } catch (e) {
       toast('Could not load your history');
     }

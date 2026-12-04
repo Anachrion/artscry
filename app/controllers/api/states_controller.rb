@@ -5,6 +5,7 @@ module Api
     def show
       render json: {
         total: Printing.paper_illustration_count,
+        profile: { username: current_user.username, share: current_user.share_favorites },
         seen: current_user.seen_illustrations.pluck(:illustration_id),
         ratings: current_user.ratings.order(updated_at: :desc).map(&:as_card)
       }

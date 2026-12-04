@@ -3,6 +3,8 @@ Rails.application.routes.draw do
   resource :registration, only: %i[new create]
 
   namespace :api do
+    resource :profile, only: %i[show update]
+    resources :collections, only: %i[index show], param: :username
     resource :state, only: :show
     resources :sets, only: :index
     resource :seen, only: %i[create destroy], controller: :seen

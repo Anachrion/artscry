@@ -52,7 +52,7 @@ class Api::FlowTest < ActionDispatch::IntegrationTest
   end
 
   test "registration creates an account and logs in" do
-    post registration_path, params: { user: { email_address: "new@example.com", password: "secretpass", password_confirmation: "secretpass" } }
+    post registration_path, params: { user: { email_address: "new@example.com", username: "newcomer", password: "secretpass", password_confirmation: "secretpass" } }
     assert_redirected_to root_path
     follow_redirect!
     assert_response :success

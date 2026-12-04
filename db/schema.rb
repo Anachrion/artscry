@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_26_191532) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_203611) do
   create_table "card_sets", force: :cascade do |t|
     t.string "code", null: false
     t.string "name", null: false
@@ -72,6 +72,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_26_191532) do
     t.string "password_digest", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "username"
+    t.boolean "share_favorites", default: false, null: false
+    t.index "lower(username)", name: "index_users_on_lower_username", unique: true
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
   end
 

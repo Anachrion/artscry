@@ -14,6 +14,11 @@
       <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "username", class: "field" %>
     </div>
     <div class="space-y-1.5">
+      <%= form.label :username, "Username", class: "block text-sm text-muted" %>
+      <%= form.text_field :username, required: true, autocomplete: "nickname", minlength: 3, maxlength: 20, pattern: "[A-Za-z0-9_\\-]{3,20}", spellcheck: false, class: "field" %>
+      <p class="text-xs text-muted">Shown to others if you share your favorites. Letters, digits, - and _.</p>
+    </div>
+    <div class="space-y-1.5">
       <%= form.label :password, "Password", class: "block text-sm text-muted" %>
       <%= form.password_field :password, required: true, autocomplete: "new-password", minlength: 8, maxlength: 72, class: "field" %>
       <p class="text-xs text-muted">At least 8 characters.</p>

@@ -269,3 +269,10 @@ body.is-grid .k-one, body:not(.is-grid) .k-grid{display:none}
 
 /* button_to wraps its button in a form: keep it inline in toolbars */
 .inline-form{display:contents}
+
+/* Account: username form; favorites panel: owner selector */
+.user-form{display:grid;gap:6px}
+.user-form label{color:var(--muted)}
+.user-form .row input{flex:1;min-width:0}
+.user-form small{color:var(--muted);font-size:12px}
+.owner-select{min-width:0;cursor:pointer}
