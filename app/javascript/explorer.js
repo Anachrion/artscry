@@ -48,7 +48,8 @@ function boot() {
     favExit: $('favExit'), lnkScry: $('lnkScry'), lnkArt: $('lnkArt'), count: $('count'),
     favPanel: $('favPanel'), favGrid: $('favGrid'), favEmpty: $('favEmpty'), favTabs: $('favTabs'),
     favOwner: $('favOwner'), shareBtn: $('shareBtn'), userForm: $('userForm'), userName: $('userName'), userMsg: $('userMsg'),
-    favCopy: $('favCopy'), favClose: $('favClose'), toast: $('toast'),
+    favCopy: $('favCopy'), favLink: $('favLink'), favLabels: $('favLabels'),
+    labelBtn: $('labelBtn'), labelPop: $('labelPop'), labelInput: $('labelInput'), labelChips: $('labelChips'), cardLabels: $('cardLabels'), favClose: $('favClose'), toast: $('toast'),
     accBtn: $('accBtn'), seenCount: $('seenCount'), accPanel: $('accPanel'), accClose: $('accClose'),
     accSeen: $('accSeen'), accProgress: $('accProgress'), accBar: $('accBar'),
     setBtn: $('setBtn'), setChip: $('setChip'), setPanel: $('setPanel'), setSearch: $('setSearch'), setClose: $('setClose'),
@@ -69,6 +70,7 @@ function boot() {
     fromSheet: null, // sheet position a card was enlarged from, so Escape can go back to it
     favOwner: '', // '' for my favorites, otherwise another user's username
     favOther: [], // that user's shared favorites
+    favLabel: '', // label filter in the favorites panel ('' for all)
     set: null, // selected set: { code, name, icon } or null
   };
 
@@ -326,14 +328,14 @@ function boot() {
 
   async function setLevel(c, level) {
     const before = ratings.get(c.ill);
-    if (level) ratings.set(c.ill, { ...c, level });
+    if (level) ratings.set(c.ill, { ...c, labels: before?.labels || [], level });
     else ratings.delete(c.ill);
     if (level) markSeen([c]);
     syncFav();
     toast(level ? `${hearts(level)} ${LEVEL_NAMES[level]}` : 'Removed from favorites');
     try {
       if (level) {
-        const { pg, ...card } = c;
+        const { pg, labels, ...card } = c;
         await server('PUT', `/api/ratings/${encodeURIComponent(c.ill)}`, { level, card });
       } else {
         await server('DELETE', `/api/ratings/${encodeURIComponent(c.ill)}`);
@@ -354,6 +356,7 @@ function boot() {
   }
 
   function clearInfo() {
+    el.cardLabels.replaceChildren();
     el.name.textContent = '';
     el.meta.textContent = '';
     el.actions.hidden = true;
@@ -406,6 +409,7 @@ function boot() {
     el.lnkArt.href = 'https://www.artstation.com/search?sort_by=relevance&query=' + encodeURIComponent(c.artist);
     el.actions.hidden = false;
     syncRateOne();
+    syncCardLabels();
   }
 
   function showArt(c) {
@@ -440,7 +444,7 @@ function boot() {
     showArt(list[i]);
     const lv = S.favView.level;
     const who = S.favView.owner ? `${S.favView.owner}’s favorite` : 'Favorite';
-    el.count.textContent = `${who} ${fmtNum(i + 1)} of ${fmtNum(list.length)}${lv ? ' · ' + hearts(lv) : ''} · Esc: back to favorites`;
+    el.count.textContent = `${who} ${fmtNum(i + 1)} of ${fmtNum(list.length)}${lv ? ' · ' + hearts(lv) : ''}${S.favView.label ? ' · #' + S.favView.label : ''} · Esc: back to favorites`;
     for (const d of [1, -1]) preload(srcOf(list[(i + d + list.length) % list.length], 'one'));
   }
 
@@ -519,6 +523,12 @@ function boot() {
     const b = document.createElement('b');
     b.textContent = c.name;
     cap.append(b, document.createElement('br'), c.artist);
+    if (c.labels?.length) {
+      const t = document.createElement('span');
+      t.className = 'tile-labels';
+      t.textContent = c.labels.map((l) => '#' + l).join(' ');
+      cap.append(t);
+    }
     const rate = document.createElement('div');
     rate.className = 'rate';
     rate.setAttribute('role', 'group');
@@ -754,7 +764,32 @@ function boot() {
 
   // Favorites shown in the panel: mine, or those another user shares (with their levels).
   const favSource = () => (S.favOwner ? S.favOther : [...ratings.values()]);
-  const favList = () => favSource().filter((c) => !S.favLevel || c.level === S.favLevel);
+  const hasLabel = (c, name) => (c.labels || []).some((l) => l.toLowerCase() === name.toLowerCase());
+  const favList = () => favSource().filter((c) => (!S.favLevel || c.level === S.favLevel) && (!S.favLabel || hasLabel(c, S.favLabel)));
+
+  // Label filter chips, built from the labels present in the shown collection.
+  function renderFavLabels() {
+    const counts = new Map();
+    for (const c of favSource()) for (const l of c.labels || []) counts.set(l, (counts.get(l) || 0) + 1);
+    if (S.favLabel && ![...counts.keys()].some((l) => l.toLowerCase() === S.favLabel.toLowerCase())) S.favLabel = '';
+    el.favLabels.hidden = counts.size === 0;
+    const names = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+    el.favLabels.replaceChildren(...['', ...names].map((name) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.setAttribute('aria-pressed', String(S.favLabel.toLowerCase() === name.toLowerCase()));
+      b.append(name ? '# ' + name : 'All labels');
+      if (name) {
+        const k = document.createElement('span');
+        k.className = 'n';
+        k.textContent = fmtNum(counts.get(name));
+        b.append(k);
+      }
+      b.addEventListener('click', () => { S.favLabel = name; renderFavPanel(); });
+      return b;
+    }));
+  }
 
   function renderFavTabs() {
     const src = favSource();
@@ -784,10 +819,14 @@ function boot() {
 
   function renderFavPanel() {
     renderFavTabs();
+    renderFavLabels();
+    syncFavLink();
     const list = favList();
     el.favEmpty.hidden = list.length > 0;
     el.favEmpty.textContent = S.favOwner
-      ? `${S.favOwner} has no ${S.favLevel ? hearts(S.favLevel) + ' ' : ''}favorites to show.`
+      ? `${S.favOwner} has no ${S.favLevel ? hearts(S.favLevel) + ' ' : ''}favorites to show${S.favLabel ? ' with this label' : ''}.`
+      : S.favLabel
+      ? `No ${S.favLevel ? hearts(S.favLevel) + ' ' : ''}favorites with the label “${S.favLabel}”.`
       : ratings.size
       ? `No ${hearts(S.favLevel)} illustrations yet.`
       : 'No favorites yet. While browsing, press 1, 2 or 3 (or click the hearts) to keep an illustration here.';
@@ -799,7 +838,7 @@ function boot() {
     const list = favList();
     closePanels();
     if (S.mode !== 'one') { S.mode = 'one'; applyModeUI(); savePrefs(); }
-    S.favView = { list, i: Math.max(0, list.indexOf(c)), level: S.favLevel, owner: S.favOwner };
+    S.favView = { list, i: Math.max(0, list.indexOf(c)), level: S.favLevel, label: S.favLabel, owner: S.favOwner };
     renderFavView();
   }
 
@@ -808,6 +847,111 @@ function boot() {
     el.favPanel.hidden = false;
     el.favClose.focus();
     loadCollections();
+    syncUrl();
+  }
+
+  /* ---------- Links to collections: /favorites/<username> ---------- */
+  function syncUrl() {
+    const path = el.favPanel.hidden ? '/' : S.favOwner ? `/favorites/${encodeURIComponent(S.favOwner)}` : '/favorites';
+    if (location.pathname !== path) history.replaceState(null, '', path);
+  }
+  function collectionLink() {
+    const name = S.favOwner || (profile.share && profile.username);
+    return name ? `${location.origin}/favorites/${encodeURIComponent(name)}` : null;
+  }
+  function syncFavLink() {
+    el.favLink.disabled = !collectionLink();
+    el.favLink.title = collectionLink()
+      ? 'Copy a link to this collection'
+      : 'Choose a username and turn on “Share my favorites” to get a link';
+  }
+
+  /* ---------- Labels ---------- */
+  let allLabels = []; // [{ name, count }] shared by everyone
+  async function loadLabels() {
+    try { allLabels = await server('GET', '/api/labels'); } catch (e) { /* keep the last list */ }
+  }
+  function syncCardLabels() {
+    const c = currentCard();
+    const mine = c && ratings.get(c.ill);
+    const names = mine ? mine.labels || [] : (S.favView?.owner && c?.labels) || [];
+    el.cardLabels.classList.toggle('theirs', !mine);
+    el.cardLabels.replaceChildren(...names.map((n) => {
+      const t = document.createElement('span');
+      t.className = 'label-tag';
+      t.textContent = '#' + n;
+      return t;
+    }));
+    el.labelBtn.disabled = !mine;
+    el.labelBtn.title = mine ? 'Labels (L)' : 'Add hearts first: labels go on favorites';
+    if (!mine && !el.labelPop.hidden) closeLabelPop();
+    if (!el.labelPop.hidden) renderLabelChips();
+  }
+  async function openLabelPop() {
+    const c = currentCard();
+    if (!c || !ratings.has(c.ill)) { toast('Add hearts first (1, 2, 3): labels go on favorites'); return; }
+    el.labelInput.value = '';
+    el.labelPop.hidden = false;
+    renderLabelChips();
+    el.labelInput.focus();
+    await loadLabels();
+    if (!el.labelPop.hidden) renderLabelChips();
+  }
+  function closeLabelPop() {
+    el.labelPop.hidden = true;
+    if (el.labelPop.contains(document.activeElement)) document.activeElement.blur();
+  }
+  function renderLabelChips() {
+    const r = ratings.get(currentCard()?.ill);
+    if (!r) return;
+    const q = el.labelInput.value.trim().toLowerCase();
+    const names = new Map();
+    for (const n of r.labels || []) names.set(n.toLowerCase(), n);
+    for (const l of allLabels) if (!names.has(l.name.toLowerCase())) names.set(l.name.toLowerCase(), l.name);
+    const shown = [...names.values()]
+      .filter((n) => !q || n.toLowerCase().includes(q))
+      .sort((a, b) => Number(hasLabel(r, b)) - Number(hasLabel(r, a)) || a.localeCompare(b));
+    const chips = shown.map((n) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.setAttribute('aria-pressed', String(hasLabel(r, n)));
+      b.textContent = '#' + n;
+      b.addEventListener('click', () => toggleLabel(n));
+      return b;
+    });
+    const raw = el.labelInput.value.trim();
+    if (raw && !names.has(raw.toLowerCase())) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip new';
+      b.textContent = `+ Create “${raw}”`;
+      b.addEventListener('click', () => toggleLabel(raw));
+      chips.unshift(b);
+    }
+    el.labelChips.replaceChildren(...chips);
+  }
+  async function toggleLabel(name) {
+    const c = currentCard();
+    const r = c && ratings.get(c.ill);
+    if (!r) return;
+    const before = r.labels || [];
+    const next = hasLabel(r, name) ? before.filter((l) => l.toLowerCase() !== name.toLowerCase()) : [...before, name];
+    r.labels = next;
+    el.labelInput.value = '';
+    syncCardLabels();
+    try {
+      const saved = await server('PUT', `/api/ratings/${encodeURIComponent(c.ill)}/labels`, { names: next });
+      const cur = ratings.get(c.ill);
+      if (cur) cur.labels = saved.labels;
+      if (!allLabels.some((l) => l.name.toLowerCase() === name.toLowerCase())) await loadLabels();
+    } catch (e) {
+      const cur = ratings.get(c.ill);
+      if (cur) cur.labels = before;
+      toast(e.message || 'Could not save the labels');
+    }
+    syncCardLabels();
+    if (!el.favPanel.hidden) renderFavPanel();
   }
 
   // Other users who share their favorites, listed in the panel's selector.
@@ -823,13 +967,16 @@ function boot() {
   }
 
   async function chooseOwner(name) {
-    if (!name) { S.favOwner = ''; S.favOther = []; S.favLevel = 0; renderFavPanel(); return; }
+    if (name && profile.username && name.toLowerCase() === profile.username.toLowerCase()) name = '';
+    S.favLabel = '';
+    if (!name) { S.favOwner = ''; S.favOther = []; S.favLevel = 0; renderFavPanel(); syncUrl(); return; }
     try {
       const cards = await server('GET', `/api/collections/${encodeURIComponent(name)}`);
       S.favOwner = name;
       S.favOther = cards;
       S.favLevel = 0;
       renderFavPanel();
+      syncUrl();
     } catch (e) {
       toast(`Could not load ${name}’s favorites`);
       el.favOwner.value = S.favOwner;
@@ -852,6 +999,7 @@ function boot() {
   function closePanels() {
     const opener = !el.favPanel.hidden ? el.favBtn : !el.accPanel.hidden ? el.accBtn : !el.setPanel.hidden ? el.setBtn : null;
     el.favPanel.hidden = true;
+    syncUrl();
     el.accPanel.hidden = true;
     el.setPanel.hidden = true;
     if (opener) opener.focus();
@@ -1054,6 +1202,31 @@ function boot() {
   el.favExit.addEventListener('click', exitFavView);
   el.favBtn.addEventListener('click', openFavPanel);
   el.favOwner.addEventListener('change', () => chooseOwner(el.favOwner.value));
+  el.favLink.addEventListener('click', async () => {
+    const link = collectionLink();
+    if (!link) return;
+    toast((await copyText(link)) ? 'Link copied' : link);
+  });
+  el.labelBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (el.labelPop.hidden) openLabelPop(); else closeLabelPop();
+  });
+  el.labelInput.addEventListener('input', renderLabelChips);
+  el.labelInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const raw = el.labelInput.value.trim();
+    if (!raw) return;
+    const r = ratings.get(currentCard()?.ill);
+    const known = allLabels.find((l) => l.name.toLowerCase() === raw.toLowerCase());
+    const name = known ? known.name : raw;
+    if (r && hasLabel(r, name)) { el.labelInput.value = ''; renderLabelChips(); return; }
+    toggleLabel(name);
+  });
+  document.addEventListener('click', (e) => {
+    // A chip re-rendered by its own click is detached by now: that click came from inside.
+    if (!el.labelPop.hidden && e.target.isConnected && !e.target.closest('#labelPop, #labelBtn')) closeLabelPop();
+  });
   el.shareBtn.addEventListener('click', async () => {
     const on = !profile.share;
     if (on && !profile.username) {
@@ -1135,6 +1308,7 @@ function boot() {
   document.addEventListener('keydown', (e) => {
     const typing = e.target.closest && e.target.closest('input, textarea, select');
     if (e.key === 'Escape') {
+      if (!el.labelPop.hidden) { closeLabelPop(); return; }
       if (menuOpen()) { closeMenus(); return; }
       if (panelOpen()) closePanels();
       else if (typing) e.target.blur();
@@ -1159,6 +1333,9 @@ function boot() {
       const c = currentCard();
       const n = +e.key;
       if (c) setLevel(c, n && levelOf(c) === n ? 0 : n);
+    } else if (k === 'l' && S.mode === 'one') {
+      e.preventDefault();
+      if (el.labelPop.hidden) openLabelPop(); else closeLabelPop();
     } else if (k === 'o' && S.mode === 'one') {
       const c = currentCard();
       if (c) window.open(c.uri, '_blank', 'noopener');
@@ -1205,6 +1382,11 @@ function boot() {
     syncFav();
     start(typeof prefs.q === 'string' ? prefs.q : '');
     importLegacyFavs();
+    const link = location.pathname.match(/^\/favorites(?:\/([A-Za-z0-9_-]+))?\/?$/);
+    if (link) {
+      openFavPanel();
+      if (link[1]) chooseOwner(link[1]);
+    }
   })();
 }
 

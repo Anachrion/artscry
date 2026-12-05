@@ -276,3 +276,20 @@ body.is-grid .k-one, body:not(.is-grid) .k-grid{display:none}
 .user-form .row input{flex:1;min-width:0}
 .user-form small{color:var(--muted);font-size:12px}
 .owner-select{min-width:0;cursor:pointer}
+
+/* Labels */
+.bottom{position:relative}
+.label-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.label-tags:empty{display:none}
+.label-tag{font-size:11px;line-height:1.6;padding:0 8px;border-radius:999px;background:var(--raise);color:var(--muted);border:1px solid var(--line)}
+.label-tags.theirs .label-tag{border-style:dashed}
+.label-pop{position:absolute;right:max(16px, env(safe-area-inset-right, 0px));bottom:calc(100% + 8px);z-index:30;
+  width:min(360px, calc(100vw - 32px));display:grid;gap:10px;padding:14px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px rgb(0 0 0 / .28)}
+.label-pop[hidden]{display:none}
+.label-pop input{background:var(--ink);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:13px/1.4 var(--f-ui)}
+.label-pop small{color:var(--muted);font-size:12px}
+.label-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow:auto}
+.label-chips .chip.new{border-style:dashed}
+.label-tabs .chip{font-size:12px;padding:3px 10px}
+.tile figcaption .tile-labels{display:block;margin-top:2px;font-size:11px;opacity:.85}

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_203611) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_05_100312) do
   create_table "card_sets", force: :cascade do |t|
     t.string "code", null: false
     t.string "name", null: false
@@ -25,11 +25,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_203611) do
     t.index ["code"], name: "index_card_sets_on_code", unique: true
   end
 
+  create_table "labels", force: :cascade do |t|
+    t.string "name", null: false
+    t.integer "user_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "lower(name)", name: "index_labels_on_lower_name", unique: true
+    t.index ["user_id"], name: "index_labels_on_user_id"
+  end
+
   create_table "printings", force: :cascade do |t|
     t.string "set_code", null: false
     t.string "illustration_id", null: false
     t.index ["illustration_id"], name: "index_printings_on_illustration_id"
     t.index ["set_code", "illustration_id"], name: "index_printings_on_set_code_and_illustration_id", unique: true
+  end
+
+  create_table "rating_labels", force: :cascade do |t|
+    t.integer "rating_id", null: false
+    t.integer "label_id", null: false
+    t.index ["label_id"], name: "index_rating_labels_on_label_id"
+    t.index ["rating_id", "label_id"], name: "index_rating_labels_on_rating_id_and_label_id", unique: true
   end
 
   create_table "ratings", force: :cascade do |t|
@@ -78,6 +94,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_203611) do
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
   end
 
+  add_foreign_key "labels", "users", on_delete: :nullify
+  add_foreign_key "rating_labels", "labels", on_delete: :cascade
+  add_foreign_key "rating_labels", "ratings", on_delete: :cascade
   add_foreign_key "ratings", "users"
   add_foreign_key "seen_illustrations", "users"
   add_foreign_key "sessions", "users"

@@ -3,8 +3,9 @@ class User < ApplicationRecord
 
   has_secure_password
   has_many :sessions, dependent: :destroy
+  has_many :labels, dependent: :nullify
   has_many :seen_illustrations, dependent: :delete_all
-  has_many :ratings, dependent: :delete_all
+  has_many :ratings, dependent: :destroy
 
   normalizes :email_address, with: ->(e) { e.strip.downcase }
   normalizes :username, with: ->(u) { u.strip.presence }

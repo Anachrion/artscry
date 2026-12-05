@@ -15,7 +15,7 @@ module Api
     # GET /api/collections/:username
     def show
       user = User.find_sharing!(params[:username])
-      render json: user.ratings.order(updated_at: :desc).map(&:as_card)
+      render json: user.ratings.includes(:labels).order(updated_at: :desc).map(&:as_card)
     rescue ActiveRecord::RecordNotFound
       head :not_found
     end

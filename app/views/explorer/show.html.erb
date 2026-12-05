@@ -105,16 +105,24 @@
   <div class="info">
     <div id="name" class="name"></div>
     <div id="meta" class="meta"></div>
+    <div id="cardLabels" class="label-tags"></div>
   </div>
   <div id="actions" class="actions" hidden>
     <button type="button" id="favExit" class="ghost" hidden>← Back to drawing</button>
     <div id="rateOne" class="rate" role="group" aria-label="Rating (keys 1, 2, 3; 0 to remove)"></div>
+    <button type="button" id="labelBtn" class="ghost" title="Labels (L)">Labels</button>
     <a id="lnkScry" class="ghost" target="_blank" rel="noopener">Scryfall ↗</a>
     <a id="lnkArt" class="ghost" target="_blank" rel="noopener" title="Artists often post high-resolution versions of their work there">Artist on ArtStation ↗</a>
   </div>
+  <div id="labelPop" class="label-pop" role="dialog" aria-label="Labels" hidden>
+    <input id="labelInput" type="text" maxlength="30" autocomplete="off" spellcheck="false"
+      placeholder="Find or create a label…" aria-label="Find or create a label">
+    <div id="labelChips" class="label-chips"></div>
+    <small>Labels are shared by everyone. Enter adds or creates, Esc closes.</small>
+  </div>
   <div class="status">
     <span id="count"></span>
-    <span class="keys k-one"><span><kbd>←</kbd><kbd>→</kbd>browse</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>hearts</span><span><kbd>0</kbd>remove</span><span><kbd>G</kbd>sheet</span><span><kbd>Esc</kbd>back to list</span><span><kbd>C</kbd>full card</span><span><kbd>/</kbd>filter</span></span>
+    <span class="keys k-one"><span><kbd>←</kbd><kbd>→</kbd>browse</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>hearts</span><span><kbd>0</kbd>remove</span><span><kbd>L</kbd>labels</span><span><kbd>G</kbd>sheet</span><span><kbd>Esc</kbd>back to list</span><span><kbd>C</kbd>full card</span><span><kbd>/</kbd>filter</span></span>
     <span class="keys k-grid"><span><kbd>←</kbd><kbd>→</kbd>previous / next sheet</span><span><kbd>G</kbd>one by one</span><span>click: enlarge</span></span>
   </div>
 </footer>
@@ -125,11 +133,13 @@
       <h2 id="favTitle">Favorites</h2>
       <div class="panel-actions">
         <select id="favOwner" class="set-search owner-select" aria-label="Whose favorites" hidden></select>
+        <button type="button" id="favLink" class="ghost">Copy link</button>
         <button type="button" id="favCopy" class="ghost">Copy list</button>
         <button type="button" id="favClose" class="ghost">Close <kbd>Esc</kbd></button>
       </div>
     </div>
     <nav id="favTabs" class="tabs" aria-label="Filter by number of hearts"></nav>
+    <nav id="favLabels" class="tabs label-tabs" aria-label="Filter by label" hidden></nav>
     <p id="favEmpty" class="empty"></p>
     <div id="favGrid" class="tiles"></div>
   </div>

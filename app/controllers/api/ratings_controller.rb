@@ -19,8 +19,20 @@ module Api
     end
 
     def destroy
-      current_user.ratings.where(illustration_id: params[:illustration_id]).delete_all
+      current_user.ratings.where(illustration_id: params[:illustration_id]).destroy_all
       head :no_content
+    end
+
+    # PUT /api/ratings/:illustration_id/labels  { names: [...] }
+    # Replaces the labels of one of my favorites, creating unknown labels on the fly.
+    def labels
+      rating = current_user.ratings.find_by!(illustration_id: params[:illustration_id])
+      rating.labels = Label.find_or_create_all(Array(params[:names]), user: current_user)
+      render json: rating.reload.as_card
+    rescue ActiveRecord::RecordNotFound
+      head :not_found
+    rescue ActiveRecord::RecordInvalid => e
+      render json: { error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
     end
   end
 end
